@@ -1,4 +1,4 @@
-import { useRef, useMemo, useState } from 'react'
+import { useRef, useMemo, useState, useEffect } from 'react'
 import "./App.css"
 import Editor from "@monaco-editor/react";
 import { MonacoBinding } from 'y-monaco'
@@ -8,9 +8,12 @@ import { SocketIOProvider } from 'y-socket.io'
 
 
 const App = () => {
-  const [username, setUsername] = useState(()=>{
-    return new URLSearchParams(window.location.search).get("username")
+  const [username, setUsername] = useState(() => {
+    return new URLSearchParams(window.location.search).get("username") || "";
   });
+
+  const [user, setUser] = useState([]);
+
   const editorRef = useRef(null);
 
   const ydoc = useMemo(() => new Y.Doc(), []);
@@ -18,15 +21,10 @@ const App = () => {
 
   const handleMount = (editor) => {
     editorRef.current = editor
-    const provider = new SocketIOProvider("http://localhost:3000", "room1", ydoc, {
-      autoConnect: true
-    })
-
-    const binding = new MonacoBinding(
+    const monacoBinding = new MonacoBinding(
       yText,
       editorRef.current.getModel(),
       new Set([editorRef.current]),
-      provider.awareness
     );
   }
 
@@ -36,6 +34,41 @@ const App = () => {
     window.history.pushState({}, "", "?username=" + e.target.username.value)
 
   }
+
+  useEffect(() => {
+    console.log(username, editorRef.current);
+    if (username) {
+      const provider = new SocketIOProvider("http://localhost:3000", "room1", ydoc, {
+        autoConnect: true
+      })
+
+      provider.awareness.setLocalStateField("user", { username })
+
+      const states = Array.from(provider.awareness.getStates().values());
+
+      console.log(states);
+
+      setUser(states.filter(state => state.user && state.user.username).map(state => state.user));
+
+      provider.awareness.on("change", () => {
+        const states = Array.from(provider.awareness.getStates().values());
+        setUser(states.filter(state => state.user && state.user.username).map(state => state.user));
+      })
+
+      function handleBeforeUnload() {
+        provider.awareness.setLocalStateField("user", null);
+      }
+
+      window.addEventListener("beforeunload", handleBeforeUnload);
+
+
+
+      return () => {
+        provider.disconnect();
+        window.removeEventListener("beforeunload", handleBeforeUnload);
+      }
+    }
+  }, [username]);
 
   if (!username) {
     return (
@@ -62,6 +95,12 @@ const App = () => {
       className='h-screen w-full bg-gray-950 flex gap-4 p-3'
     >
       <aside className='h-full w-1/4 bg-amber-50 rounded-lg'>
+        <h2 className='text-2xl text-center font-bold p-4 border-b border-gray-300'>Users</h2>
+        <ul className='p-2'>
+          {user.map((user, index) => (
+            <li key={index} className='p-2 text-center bg-amber-500 m-2 rounded-3xl'>{user.username}</li>
+          ))}
+        </ul>
       </aside>
       <section className='w-3/4 bg-neutral-800 rounded-lg'>
         <Editor
