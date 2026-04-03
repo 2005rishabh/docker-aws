@@ -1,11 +1,24 @@
-# Use the official Node.js runtime as a parent image
+#creating fronted builder first
+FROM node:20-alpine as frontend-builder
+
+COPY ./Frontend /app
+
+WORKDIR /app
+
+RUN npm install
+
+RUN npm run build
+
+#creating backend builder first
 FROM node:20-alpine
 
-# Copy the Backend folder to the root directory
-COPY ./Backend . 
+COPY ./Backend /app
+
+WORKDIR /app
 
 # Install dependencies
 RUN npm install
 
-# Run the server
-CMD ["node", "server.js"]
+COPY --from=frontend-builder /app/dist /app/dist
+
+CMD ["node", "server.js"]   
